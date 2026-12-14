@@ -112,19 +112,36 @@
         #tv-stage.cinema #youtube-player { pointer-events:auto; }
         #tv-stage.cinema #fullscreen-progress { display:block; width:100%; height:4px; background:#000; overflow:hidden; }
         #fullscreen-progress-bar { width:0%; height:100%; background:#fff; transition:width .25s linear; }
-        #lyrics-overlay { position:absolute; z-index:5; left:5%; right:5%; bottom:8%; text-align:center; pointer-events:none; text-shadow:0 2px 5px #000,0 0 12px #000; padding:8px 14px; display:none; }
+        #lyrics-overlay { position:absolute; z-index:5; left:4%; right:4%; bottom:7%; text-align:center; pointer-events:none; text-shadow:0 2px 6px #000,0 0 16px #000; padding:10px 16px; display:none; }
         #lyrics-overlay.visible { display:block; }
-        #lyrics-current { font-weight:700; line-height:1.35; color:#fff; }
-        #lyrics-next { margin-top:7px; color:#e5e7eb; opacity:.82; line-height:1.3; }
+        #lyrics-current { font-weight:700; line-height:1.3; color:#fff; }
+        #lyrics-next { margin-top:8px; color:#e5e7eb; opacity:.86; line-height:1.25; }
         .lyrics-tools { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:12px; }
         .lyrics-tools select,.lyrics-tools input { width:auto; }
         .lyrics-tools input[type=range] { max-width:170px; padding:0; }
         .lyrics-status { margin-top:8px; }
         .karaoke-toggle[aria-pressed=true] { background:#f8fafc; color:#0f172a; border-color:#fff; }
-        .lyrics-results { display:flex; flex-direction:column; gap:7px; margin-top:8px; max-height:240px; overflow-y:auto; }
-        .lyrics-choice { text-align:left; width:100%; }
-        .lyrics-query-row { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
+        .lyrics-query-row { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
         .lyrics-query-row input { flex:1; min-width:180px; padding:8px 12px; font-size:13px; }
+        .lyrics-results { display:flex; flex-direction:column; gap:7px; margin-top:10px; max-height:260px; overflow-y:auto; }
+        .lyrics-choice {
+            text-align:left;
+            width:100%;
+            display:flex;
+            align-items:center;
+            justify-content:space-between;
+            gap:10px;
+        }
+        .lyrics-choice-meta { font-size:11px; color:var(--muted); margin-top:2px; }
+        .lyrics-badge {
+            flex-shrink:0;
+            font-size:11px;
+            padding:3px 8px;
+            border-radius:999px;
+            background:#0f172a;
+            border:1px solid #475569;
+            color:#f9a8d4;
+        }
         .remote-lyrics-display { margin-top:12px; padding:14px; border:1px solid #475569; border-radius:12px; background:#080e1c; text-align:center; min-height:76px; max-height:260px; overflow-y:auto; }
         #remote-lyrics-current { font-weight:700; line-height:1.4; color:#fff; overflow-wrap:anywhere; }
         #remote-lyrics-next { margin-top:6px; color:#cbd5e1; opacity:.8; line-height:1.35; overflow-wrap:anywhere; }
@@ -247,13 +264,17 @@
                     </div>
                     <div id="player-notice" hidden role="status"></div>
                     <div class="lyrics-tools">
-                        <button type="button" class="small" onclick="findLyricsForCurrentSong('host', false)"><i class="fa-solid fa-closed-captioning"></i> ค้นหาเนื้อเพลง</button>
+                        <button type="button" class="small" onclick="findLyricsForCurrentSong('host', false)"><i class="fa-solid fa-closed-captioning" aria-hidden="true"></i> ค้นหาเนื้อเพลง</button>
                         <label class="tiny muted" for="lyrics-size">ขนาดตัวอักษร</label>
                         <select id="lyrics-size" aria-label="ขนาดตัวอักษรเนื้อเพลง" onchange="setLyricsSize(this.value)">
-                            <option value="0">1 เล็กสุด</option><option value="1">2 เล็ก</option><option value="2" selected>3 ปกติ</option><option value="3">4 ใหญ่</option><option value="4">5 ใหญ่สุด</option>
+                            <option value="0">1 เล็ก (24px)</option>
+                            <option value="1">2 กลาง (32px)</option>
+                            <option value="2" selected>3 ใหญ่ (42px)</option>
+                            <option value="3">4 ใหญ่มาก (54px)</option>
+                            <option value="4">5 จัมโบ้ (68px)</option>
                         </select>
                         <label class="tiny muted" for="lyrics-offset">เลื่อนเวลา</label>
-                        <input id="lyrics-offset" type="range" min="-5" max="5" step="0.25" value="0" oninput="setLyricsOffset(this.value)" aria-label="เลื่อนเวลาเนื้อเพลง">
+                        <input id="lyrics-offset" type="range" min="-10" max="10" step="0.25" value="0" oninput="setLyricsOffset(this.value)" aria-label="เลื่อนเวลาเนื้อเพลง">
                         <span id="lyrics-offset-label" class="tiny muted">0.00s</span>
                         <label class="tiny muted" for="lyrics-speed">ความเร็ว Sync</label>
                         <input id="lyrics-speed" type="range" min="0.80" max="1.20" step="0.01" value="1" oninput="setLyricsSpeed(this.value)" aria-label="ปรับความเร็ว Sync เนื้อเพลง">
@@ -265,7 +286,7 @@
                         <button type="submit" class="tiny">ค้นคำนี้</button>
                     </form>
                     <p id="lyrics-status" class="tiny muted lyrics-status" role="status">เนื้อเพลง: ยังไม่ได้ค้นหา (ค้นหาจาก LRCLIB)</p>
-                    <div id="lyrics-results" class="lyrics-results" hidden></div>
+                    <div id="lyrics-results" class="lyrics-results" role="region" aria-label="ผลการค้นหาเนื้อเพลงบนทีวี" hidden></div>
                 </div>
 
                 <section class="glass pad" aria-label="ค้นหาเพลงบนทีวี">
@@ -357,10 +378,14 @@
                 <div class="remote-lyrics-tools">
                     <label class="tiny muted" for="remote-lyrics-size">ขนาด</label>
                     <select id="remote-lyrics-size" aria-label="ขนาดตัวอักษรเนื้อเพลงบนรีโมท" onchange="setLyricsSize(this.value)">
-                        <option value="0">1 เล็กสุด</option><option value="1">2 เล็ก</option><option value="2" selected>3 ปกติ</option><option value="3">4 ใหญ่</option><option value="4">5 ใหญ่สุด</option>
+                        <option value="0">1 เล็ก (24px)</option>
+                        <option value="1">2 กลาง (32px)</option>
+                        <option value="2" selected>3 ใหญ่ (42px)</option>
+                        <option value="3">4 ใหญ่มาก (54px)</option>
+                        <option value="4">5 จัมโบ้ (68px)</option>
                     </select>
                     <label class="tiny muted" for="remote-lyrics-offset">เลื่อนเวลา</label>
-                    <input id="remote-lyrics-offset" type="range" min="-5" max="5" step="0.25" value="0" oninput="setLyricsOffset(this.value)" aria-label="เลื่อนเวลาเนื้อเพลงบนรีโมท">
+                    <input id="remote-lyrics-offset" type="range" min="-10" max="10" step="0.25" value="0" oninput="setLyricsOffset(this.value)" aria-label="เลื่อนเวลาเนื้อเพลงบนรีโมท">
                     <span id="remote-lyrics-offset-label" class="tiny muted">0.00s</span>
                     <label class="tiny muted" for="remote-lyrics-speed">Sync</label>
                     <input id="remote-lyrics-speed" type="range" min="0.80" max="1.20" step="0.01" value="1" oninput="setLyricsSpeed(this.value)" aria-label="ปรับความเร็ว Sync บนรีโมท">
@@ -423,7 +448,7 @@
     window.addEventListener('DOMContentLoaded', () => {
         $('api-key-input').value = APP.apiKey;
         renderQueue('host'); renderQueue('remote'); renderFullscreenQueue();
-        loadLyricsCache(); setLyricsSize('2');
+        loadLyricsCache(); setLyricsSize('2'); setLyricsOffset('0');
         const input = $('remote-search-input');
         input.addEventListener('input', () => cancelSearch('remote'));
         input.addEventListener('compositionstart', () => { SEARCH.remote.composing = true; cancelSearch('remote'); });
@@ -1086,11 +1111,13 @@
     }
     function applyLyricsSizeLocal(value) {
         lyricsSize = Math.max(0,Math.min(4,Number(value)||0));
-        const sizes = [18,24,30,36,42];
-        if ($('lyrics-current')) $('lyrics-current').style.fontSize = sizes[lyricsSize] + 'px';
-        if ($('lyrics-next')) $('lyrics-next').style.fontSize = Math.max(13,sizes[lyricsSize]*.68) + 'px';
-        if ($('remote-lyrics-current')) $('remote-lyrics-current').style.fontSize = sizes[lyricsSize] + 'px';
-        if ($('remote-lyrics-next')) $('remote-lyrics-next').style.fontSize = Math.max(13,sizes[lyricsSize]*.68) + 'px';
+        const sizes = [24,32,42,54,68];
+        const currentSize = sizes[lyricsSize];
+        const nextSize = Math.max(16,Math.round(currentSize * 0.65));
+        if ($('lyrics-current')) $('lyrics-current').style.fontSize = currentSize + 'px';
+        if ($('lyrics-next')) $('lyrics-next').style.fontSize = nextSize + 'px';
+        if ($('remote-lyrics-current')) $('remote-lyrics-current').style.fontSize = Math.min(currentSize,42) + 'px';
+        if ($('remote-lyrics-next')) $('remote-lyrics-next').style.fontSize = Math.max(14,Math.round(Math.min(currentSize,42) * 0.68)) + 'px';
         if ($('lyrics-size')) $('lyrics-size').value = String(lyricsSize);
         if ($('remote-lyrics-size')) $('remote-lyrics-size').value = String(lyricsSize);
     }
@@ -1102,9 +1129,17 @@
     function applyLyricsOffsetLocal(value) {
         lyricsOffset = Math.max(-10,Math.min(10,Number(value)||0));
         const label = (lyricsOffset > 0 ? '+' : '') + lyricsOffset.toFixed(2) + 's';
-        if ($('lyrics-offset')) $('lyrics-offset').value = String(lyricsOffset);
+        if ($('lyrics-offset')) {
+            $('lyrics-offset').min = '-10';
+            $('lyrics-offset').max = '10';
+            $('lyrics-offset').value = String(lyricsOffset);
+        }
         if ($('lyrics-offset-label')) $('lyrics-offset-label').textContent = label;
-        if ($('remote-lyrics-offset')) $('remote-lyrics-offset').value = String(lyricsOffset);
+        if ($('remote-lyrics-offset')) {
+            $('remote-lyrics-offset').min = '-10';
+            $('remote-lyrics-offset').max = '10';
+            $('remote-lyrics-offset').value = String(lyricsOffset);
+        }
         if ($('remote-lyrics-offset-label')) $('remote-lyrics-offset-label').textContent = label;
         renderActiveLyric();
     }
@@ -1202,10 +1237,19 @@
             .replace(/\s+/g, ' ')
             .trim();
     }
-    async function findLyricsForCurrentSong(mode = APP.mode || 'host', autoSelect = false, customQuery = '') {
+    function setHostLyricsStatus(mode, text) {
         const statusEl = $(mode + '-lyrics-status');
+        if (statusEl) statusEl.textContent = text;
+        if (mode === 'host' && $('lyrics-status')) $('lyrics-status').textContent = text;
+    }
+    async function findLyricsForCurrentSong(mode = APP.mode || 'host', autoSelect = false, customQuery = '') {
+        const resultsBox = $(mode + '-lyrics-results');
         if (!APP.currentSong) {
-            if (statusEl) statusEl.textContent = 'ยังไม่มีเพลงที่กำลังเล่น';
+            setHostLyricsStatus(mode, 'เนื้อเพลง: ยังไม่มีเพลงที่กำลังเล่นบนทีวี');
+            if (resultsBox) {
+                resultsBox.hidden = true;
+                resultsBox.replaceChildren();
+            }
             return;
         }
         let rawTitle = customQuery && customQuery.trim() ? customQuery.trim() : APP.currentSong.title;
@@ -1216,16 +1260,20 @@
             } catch (_) {}
         }
         const query = cleanYouTubeTitleForLyrics(rawTitle) || rawTitle.trim();
+        if (mode === 'host' && $('host-lyrics-query') && !customQuery) {
+            $('host-lyrics-query').value = query;
+        }
+        if (resultsBox) {
+            resultsBox.hidden = false;
+            resultsBox.replaceChildren(element('p', 'empty', 'กำลังค้นหาเนื้อเพลง…'));
+        }
         const key = 'lrclib_v2_' + query.toLocaleLowerCase();
-        const box = $(mode + '-lyrics-results');
-        if (box) { box.hidden = false; box.replaceChildren(); }
-
         if (lyricsCache[key] && Date.now() - lyricsCache[key].time < 7 * 24 * 60 * 60 * 1000) {
             showLyricsChoices(lyricsCache[key].items, mode, autoSelect);
             return;
         }
 
-        if (statusEl) statusEl.textContent = `กำลังค้นหา "${query}" จาก LRCLIB…`;
+        setHostLyricsStatus(mode, `กำลังค้นหา "${query}" จาก LRCLIB…`);
         try {
             const url = 'https://lrclib.net/api/search?q=' + encodeURIComponent(query);
             const response = await fetch(url, { headers: { 'Accept': 'application/json' } });
@@ -1243,7 +1291,11 @@
             saveLyricsCache();
             showLyricsChoices(cleaned, mode, autoSelect);
         } catch (error) {
-            if (statusEl) statusEl.textContent = 'ค้นหาเนื้อเพลงไม่สำเร็จ: ' + error.message;
+            setHostLyricsStatus(mode, 'ค้นหาเนื้อเพลงไม่สำเร็จ: ' + error.message);
+            if (resultsBox) {
+                resultsBox.hidden = false;
+                resultsBox.replaceChildren(element('p', 'empty danger', 'โหลดข้อมูลเนื้อเพลงไม่สำเร็จ ลองกดค้นหาอีกครั้ง'));
+            }
         }
     }
     function applySharedLyrics(item, showOnTv = true) {
@@ -1276,13 +1328,13 @@
     }
     function showLyricsChoices(items, mode = 'host', autoSelect = false) {
         const box = $(mode + '-lyrics-results');
-        const statusEl = $(mode + '-lyrics-status');
         if (!box) return;
         box.replaceChildren();
         box.hidden = false;
 
         if (!items.length) {
-            if (statusEl) statusEl.textContent = 'ไม่พบเนื้อเพลง ลองกด “ค้นคำนี้” เพื่อปรับชื่อเพลงหรือศิลปิน';
+            setHostLyricsStatus(mode, 'ไม่พบเนื้อเพลง ลองกด “ค้นคำนี้” เพื่อปรับชื่อเพลงหรือศิลปิน');
+            box.append(element('p', 'empty', 'ไม่พบรายการเนื้อเพลงที่ตรงกับคำค้นหา'));
             return;
         }
         if (autoSelect) {
@@ -1290,16 +1342,29 @@
             selectLyrics(bestMatch, mode);
             return;
         }
-        if (statusEl) statusEl.textContent = 'พบ ' + items.length + ' รายการ — เลือกเวอร์ชันที่ต้องการ';
+        setHostLyricsStatus(mode, 'พบ ' + items.length + ' รายการ — เลือกเวอร์ชันที่ต้องการ');
         items.forEach(item => {
-            const label = [item.name, item.artistName, item.albumName].filter(Boolean).join(' — ');
-            const tag = item.syncedLyrics ? ' · Synced' : (item.plainLyrics ? ' · Plain' : ' · ไม่มีเนื้อ');
-            const btn = makeButton(
-                label + tag,
-                'เลือกเนื้อเพลง ' + label,
-                () => selectLyrics(item, mode),
-                'lyrics-choice small'
+            const titleText = item.name || 'ไม่ระบุชื่อเพลง';
+            const subText = [item.artistName, item.albumName].filter(Boolean).join(' • ') || 'ไม่ระบุศิลปิน';
+            const hasSynced = Boolean(item.syncedLyrics && item.syncedLyrics.trim());
+            const hasPlain = Boolean(item.plainLyrics && item.plainLyrics.trim());
+            const tagText = hasSynced ? 'Synced' : (hasPlain ? 'Plain' : 'ไม่มีเนื้อ');
+
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'lyrics-choice small';
+            btn.setAttribute('aria-label', `เลือกเนื้อเพลง ${titleText} ${subText}`);
+
+            const left = document.createElement('div');
+            left.className = 'grow';
+            left.append(
+                element('div', 'song-title', titleText),
+                element('div', 'lyrics-choice-meta', subText)
             );
+
+            const badge = element('span', 'lyrics-badge', tagText);
+            btn.append(left, badge);
+            btn.addEventListener('click', () => selectLyrics(item, mode));
             box.append(btn);
         });
     }
