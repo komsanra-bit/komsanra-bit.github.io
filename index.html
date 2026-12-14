@@ -1106,50 +1106,142 @@
         if (activeLyricsMode === 'remote') { $('remote-lyrics-current').textContent = current; $('remote-lyrics-next').textContent = next; }
         else { $('lyrics-current').textContent = current; $('lyrics-next').textContent = next; }
     }
-    async function findLyricsForCurrentSong(mode = 'host') {
-        if (!APP.currentSong) { $(mode + '-lyrics-status').textContent = 'กรุณารอให้หน้าจอหลักส่งข้อมูลเพลงปัจจุบันก่อน'; return; }
-        const title = APP.currentSong.title.replace(/\b(official|music video|lyrics?|karaoke|4k|hd)\b/ig,' ').replace(/[()[\]{}|]/g,' ').replace(/\s+/g,' ').trim();
-        const key = title.toLowerCase();
-        const box = $(mode + '-lyrics-results'); box.hidden = false; box.replaceChildren();
-        if (lyricsCache[key] && Date.now()-lyricsCache[key].time < 7*24*60*60*1000) { showLyricsChoices(lyricsCache[key].items,mode); return; }
-        $(mode + '-lyrics-status').textContent = 'กำลังค้นหาเนื้อเพลงจาก LRCLIB…';
-        try {
-            const url = 'https://lrclib.net/api/search?track_name=' + encodeURIComponent(title);
-            const response = await fetch(url,{headers:{'Accept':'application/json'}});
-            if (!response.ok) throw new Error('HTTP ' + response.status);
-            const items = await response.json();
-            const cleaned = (Array.isArray(items)?items:[]).slice(0,8).map(item=>({name:item.name,artistName:item.artistName,albumName:item.albumName,duration:item.duration,syncedLyrics:item.syncedLyrics,plainLyrics:item.plainLyrics}));
-            lyricsCache[key] = {time:Date.now(),items:cleaned}; saveLyricsCache(); showLyricsChoices(cleaned,mode);
-        } catch (error) { $(mode + '-lyrics-status').textContent = 'ค้นหาเนื้อเพลงไม่สำเร็จ: ' + error.message; }
+        function cleanYouTubeTitleForLyrics(rawTitle) {
+        return String(rawTitle || '')
+            .replace(/\(.*?\)|\[.*?\]|【.*?】/g, ' ') // ตัดข้อความในวงเล็บทั้งหมด
+            .replace(/\b(official|music\s*video|mv|lyrics?|audio|karaoke|instrumental|4k|hd|remastered)\b/ig, ' ')
+            .replace(/(คาราโอเกะ|เนื้อเพลง|ดนตรีฝึกร้อง|ตัดเสียงร้อง|ต้นฉบับ|แสดงสด|เต็มเพลง)/g, ' ')
+            .replace(/[|•·]/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
     }
-    function showLyricsChoices(items,mode = 'host') {
-        const box = $(mode + '-lyrics-results'); box.replaceChildren(); box.hidden = false;
-        if (!items.length) { $(mode + '-lyrics-status').textContent = 'ไม่พบเนื้อเพลงที่ตรงกัน ลองตรวจสอบชื่อเพลงบน YouTube'; return; }
+
+    // 2. ค้นหาเนื้อเพลง (ปรับปรุงให้ใช้ ?q= และรองรับการค้นหาอัตโนมัติ)
+    async function findLyricsForCurrentSong(mode = 'host', autoSelect = false) {
+        if (!APP.currentSong) { 
+            $(mode + '-lyrics-status').textContent = 'กรุณารอให้หน้าจอหลักส่งข้อมูลเพลงปัจจุบันก่อน'; 
+            return; 
+        }
+        
+        // ดึงชื่อจาก YouTube Player โดยตรงถ้ามี มิฉะนั้นใช้จากคิว
+        let rawTitle = APP.currentSong.title;
+        if (mode === 'host' && APP.youtubePlayer && APP.playerReady) {
+            try {
+                const ytTitle = APP.youtubePlayer.getVideoData()?.title;
+                if (ytTitle) rawTitle = ytTitle;
+            } catch (_) {}
+        }
+
+        const title = cleanYouTubeTitleForLyrics(rawTitle);
+        const key = 'q_' + title.toLowerCase();
+        const box = $(mode + '-lyrics-results'); 
+        box.hidden = false; 
+        box.replaceChildren();
+
+        if (lyricsCache[key] && Date.now() - lyricsCache[key].time < 7 * 24 * 60 * 60 * 1000) { 
+            showLyricsChoices(lyricsCache[key].items, mode, autoSelect); 
+            return; 
+        }
+
+        $(mode + '-lyrics-status').textContent = `กำลังค้นหา "${title}" จาก LRCLIB…`;
+        try {
+            // ใช้ ?q= แทน ?track_name= เพื่อให้ค้นหาติดทั้งชื่อเพลงและชื่อศิลปินพร้อมกัน
+            const url = 'https://lrclib.net' + encodeURIComponent(title);
+            const response = await fetch(url, { headers: { 'Accept': 'application/json' } });
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            
+            const items = await response.json();
+            const cleaned = (Array.isArray(items) ? items : []).slice(0, 8).map(item => ({
+                name: item.name,
+                artistName: item.artistName,
+                albumName: item.albumName,
+                duration: item.duration,
+                syncedLyrics: item.syncedLyrics,
+                plainLyrics: item.plainLyrics
+            }));
+
+            lyricsCache[key] = { time: Date.now(), items: cleaned }; 
+            saveLyricsCache(); 
+            showLyricsChoices(cleaned, mode, autoSelect);
+        } catch (error) { 
+            $(mode + '-lyrics-status').textContent = 'ค้นหาเนื้อเพลงไม่สำเร็จ: ' + error.message; 
+        }
+    }
+
+    // 3. แสดงตัวเลือก และเลือกเวอร์ชัน Synced ให้โดยอัตโนมัติถ้าเปิดโหมด Auto
+    function showLyricsChoices(items, mode = 'host', autoSelect = false) {
+        const box = $(mode + '-lyrics-results'); 
+        box.replaceChildren(); 
+        box.hidden = false;
+
+        if (!items.length) { 
+            $(mode + '-lyrics-status').textContent = 'ไม่พบเนื้อเพลงที่ตรงกัน ลองตรวจสอบชื่อเพลงบน YouTube'; 
+            return; 
+        }
+
+        // ถ้าสั่ง Auto ให้เลือกเพลงแรกที่มี Synced Lyrics ทันที
+        if (autoSelect) {
+            const bestMatch = items.find(i => i.syncedLyrics) || items[0];
+            selectLyrics(bestMatch, mode);
+            return;
+        }
+
         $(mode + '-lyrics-status').textContent = 'พบ ' + items.length + ' รายการ — เลือกเวอร์ชันที่ตรงกับเพลง';
         items.forEach(item => {
-            const label = [item.name,item.artistName,item.albumName].filter(Boolean).join(' — ');
-            const btn = makeButton(label + (item.syncedLyrics ? ' · Synced' : ' · Plain'),'เลือกเนื้อเพลง ' + label,()=>selectLyrics(item,mode),'lyrics-choice small');
+            const label = [item.name, item.artistName, item.albumName].filter(Boolean).join(' — ');
+            const btn = makeButton(
+                label + (item.syncedLyrics ? ' · Synced' : ' · Plain'),
+                'เลือกเนื้อเพลง ' + label,
+                () => selectLyrics(item, mode),
+                'lyrics-choice small'
+            );
             box.append(btn);
         });
     }
-    function selectLyrics(item,mode = 'host') {
+
+    function selectLyrics(item, mode = 'host') {
         const lines = parseLrc(item.syncedLyrics);
         activeLyricsMode = mode;
-        activeLyrics = {lines,plain:item.plainLyrics||'',title:item.name,artist:item.artistName,queueId:APP.currentSong && APP.currentSong.queueId};
-        if (!lines.length && item.plainLyrics) $(mode + '-lyrics-status').textContent = 'โหลดเนื้อเพลงแล้ว (ไม่มี Timestamp จึงไม่สามารถ Sync อัตโนมัติได้)';
-        else $(mode + '-lyrics-status').textContent = 'โหลดเนื้อเพลงแบบ Sync แล้ว — ปรับค่า Sync เพื่อเลื่อนเวลาให้ตรงกับวิดีโอ';
-        $('' + mode + '-lyrics-results').hidden = true;
+        activeLyrics = {
+            lines,
+            plain: item.plainLyrics || '',
+            title: item.name,
+            artist: item.artistName,
+            queueId: APP.currentSong && APP.currentSong.queueId
+        };
+        if (!lines.length && item.plainLyrics) {
+            $(mode + '-lyrics-status').textContent = `โหลดเนื้อเพลง "${item.name}" แล้ว (ไม่มี Timestamp จึงไม่ Sync อัตโนมัติ)`;
+        } else {
+            $(mode + '-lyrics-status').textContent = `กำลังแสดง: ${item.name} - ${item.artistName} (Synced)`;
+        }
+        $(mode + '-lyrics-results').hidden = true;
         if (mode === 'host' && !lyricsVisible) toggleLyrics();
         renderActiveLyric();
     }
+
     function setRemoteLyricsSize(value) { setLyricsSize(value); }
     function setRemoteLyricsOffset(value) { setLyricsOffset(value); }
     function setRemoteLyricsSpeed(value) { setLyricsSpeed(value); }
+
+    // 4. ปรับลูปเวลาให้ทำงานทั้งโหมด Host (เมื่อเปิด Overlay) และโหมด Remote (ตลอดเวลาเมื่อมีเนื้อเพลง)
+    let lastAutoFetchedQueueId = null;
     function startLyricsClock() {
-        clearInterval(lyricsTimer); lyricsTimer = setInterval(()=>{ if (lyricsVisible) renderActiveLyric(); },100);
+        clearInterval(lyricsTimer); 
+        lyricsTimer = setInterval(() => { 
+            // ตรวจจับการเปลี่ยนเพลงอัตโนมัติ (เมื่อเปลี่ยน queueId ใหม่)
+            if (APP.currentSong && APP.currentSong.queueId !== lastAutoFetchedQueueId) {
+                lastAutoFetchedQueueId = APP.currentSong.queueId;
+                // ค้นหาและเลือกเนื้อเพลงอัตโนมัติตามโหมดปัจจุบัน
+                const currentMode = $('remote-panel') && !$('remote-panel').hidden ? 'remote' : 'host';
+                findLyricsForCurrentSong(currentMode, true);
+            }
+
+            if (lyricsVisible || activeLyricsMode === 'remote') {
+                renderActiveLyric(); 
+            }
+        }, 100);
     }
     startLyricsClock();
-
     function extractVideoId(input) {
         if (VIDEO_ID.test(input)) return input;
         try {
