@@ -1086,7 +1086,7 @@
     }
     function applyLyricsSizeLocal(value) {
         lyricsSize = Math.max(0,Math.min(4,Number(value)||0));
-        const sizes = [16,20,25,31,38];
+        const sizes = [18,24,30,36,42];
         if ($('lyrics-current')) $('lyrics-current').style.fontSize = sizes[lyricsSize] + 'px';
         if ($('lyrics-next')) $('lyrics-next').style.fontSize = Math.max(13,sizes[lyricsSize]*.68) + 'px';
         if ($('remote-lyrics-current')) $('remote-lyrics-current').style.fontSize = sizes[lyricsSize] + 'px';
@@ -1100,7 +1100,7 @@
         else if (APP.mode === 'host') APP.connections.forEach(conn => safeSend(conn,{type:'SET_LYRICS_CONFIG',size:lyricsSize}));
     }
     function applyLyricsOffsetLocal(value) {
-        lyricsOffset = Math.max(-5,Math.min(5,Number(value)||0));
+        lyricsOffset = Math.max(-10,Math.min(10,Number(value)||0));
         const label = (lyricsOffset > 0 ? '+' : '') + lyricsOffset.toFixed(2) + 's';
         if ($('lyrics-offset')) $('lyrics-offset').value = String(lyricsOffset);
         if ($('lyrics-offset-label')) $('lyrics-offset-label').textContent = label;
