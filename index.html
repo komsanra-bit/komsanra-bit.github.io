@@ -1767,10 +1767,26 @@
         updatePlaybackProgress();
         requestAnimationFrame(updateQueueMarquee);
     }
+    function escapeHtml(text) {
+        return String(text || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
     function renderFullscreenQueue() {
         $('fullscreen-current').textContent = APP.currentSong ? APP.playerStateText + ': ' + APP.currentSong.title : 'ยังไม่ได้เลือกเพลง';
-        const text = APP.queue.length ? 'คิวถัดไป (' + APP.queue.length + '):  ' + APP.queue.map((song,i) => (i+1) + '. ' + song.title).join(' / ') : 'คิวถัดไป: ไม่มีเพลงในคิว';
-        $('fullscreen-queue-text').textContent = text; $('fullscreen-queue-copy').textContent = text;
+        const plainText = APP.queue.length
+            ? 'คิวถัดไป (' + APP.queue.length + '):  ' + APP.queue.map((song,i) => (i+1) + '. ' + song.title).join(' / ')
+            : 'คิวถัดไป: ไม่มีเพลงในคิว';
+        const htmlText = APP.queue.length
+            ? 'คิวถัดไป (' + APP.queue.length + '):  ' + APP.queue.map((song,i) => {
+                const label = (i+1) + '. ' + escapeHtml(song.title);
+                return i === 0 ? '<span style="color:#4ade80;font-weight:600">' + label + '</span>' : label;
+            }).join(' / ')
+            : plainText;
+        $('fullscreen-queue-text').innerHTML = htmlText;
+        $('fullscreen-queue-copy').innerHTML = htmlText;
         requestAnimationFrame(updateQueueMarquee);
     }
     function updateQueueMarquee() {
@@ -2379,21 +2395,60 @@
                 return `[${mm}:${ss}.${cc}] ${seg.text}`;
         }).join('\n');
     }
+    function parseVttOrSrt(text) {
+        const lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
+        const segments = [];
+        let pendingStart = null;
+        const parseTs = ts => {
+            const m = ts.trim().match(/^(?:(\d+):)?(\d{1,2}):(\d{2})[,.](\d{1,3})$/);
+            if (!m) return null;
+            const h = Number(m[1] || 0);
+            const min = Number(m[2] || 0);
+            const sec = Number(m[3] || 0);
+            const ms = Number(String(m[4] || '0').padEnd(3, '0').slice(0, 3));
+            return h * 3600 + min * 60 + sec + ms / 1000;
+        };
+        for (const rawLine of lines) {
+            const trimmed = rawLine.trim();
+            if (!trimmed || trimmed === 'WEBVTT' || /^NOTE\b/i.test(trimmed) || /^\d+$/.test(trimmed)) continue;
+            const arrowMatch = trimmed.match(/^([\d:.,]+)\s*-->\s*([\d:.,]+)/);
+            if (arrowMatch) {
+                pendingStart = parseTs(arrowMatch[1]);
+                continue;
+            }
+            if (pendingStart !== null) {
+                const cleanText = decodeEntities(trimmed.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+                if (cleanText) segments.push({ time: Math.max(0, pendingStart), text: cleanText });
+            }
+        }
+        return segments.sort((a, b) => a.time - b.time);
+    }
     function parseTimedTextXml(xmlText) {
-        const doc = new DOMParser().parseFromString(String(xmlText || ''), 'text/xml');
+        const rawStr = String(xmlText || '').trim();
+        if (!rawStr) return [];
+        if (/^WEBVTT/i.test(rawStr) || /-->/m.test(rawStr)) {
+            return parseVttOrSrt(rawStr);
+        }
+        const doc = new DOMParser().parseFromString(rawStr, 'text/xml');
         if (doc.querySelector('parsererror')) return [];
-        const nodes = [...doc.querySelectorAll('text, p')];
+        const nodes = [...doc.querySelectorAll('text, p, s')];
         const segments = [];
         nodes.forEach(node => {
-                const rawStart = node.getAttribute('start') ?? node.getAttribute('t');
-                if (rawStart === null) return;
-                let time = Number(rawStart);
-                if (!Number.isFinite(time)) return;
-                if (!node.hasAttribute('start') && node.hasAttribute('t') && time > 10000) {
-                    time = time / 1000;
+            const rawStart = node.getAttribute('start') ?? node.getAttribute('t') ?? node.getAttribute('begin');
+            if (rawStart === null) return;
+            let time = Number(rawStart);
+            if (!Number.isFinite(time)) {
+                const clockMatch = String(rawStart).match(/^(?:(\d+):)?(\d{1,2}):(\d{2}(?:\.\d+)?)$/);
+                if (clockMatch) {
+                    time = Number(clockMatch[1] || 0) * 3600 + Number(clockMatch[2]) * 60 + Number(clockMatch[3]);
+                } else {
+                    return;
                 }
-                const text = decodeEntities(node.textContent || '').replace(/\n+/g, ' ').replace(/\s+/g, ' ').trim();
-                if (text) segments.push({ time: Math.max(0, time), text });
+            } else if (!node.hasAttribute('start') && node.hasAttribute('t') && time > 10000) {
+                time = time / 1000;
+            }
+            const text = decodeEntities(node.textContent || '').replace(/\n+/g, ' ').replace(/\s+/g, ' ').trim();
+            if (text) segments.push({ time: Math.max(0, time), text });
         });
         return segments.sort((a, b) => a.time - b.time);
     }
@@ -2402,14 +2457,14 @@
         const events = Array.isArray(data && data.events) ? data.events : [];
         const segments = [];
         events.forEach(ev => {
-                if (!ev || !Array.isArray(ev.segs)) return;
-                const startMs = Number(ev.tStartMs);
-                if (!Number.isFinite(startMs)) return;
-                const text = decodeEntities(ev.segs.map(s => s && s.utf8 ? s.utf8 : '').join(''))
+            if (!ev || !Array.isArray(ev.segs)) return;
+            const startMs = Number(ev.tStartMs);
+            if (!Number.isFinite(startMs)) return;
+            const text = decodeEntities(ev.segs.map(s => s && s.utf8 ? s.utf8 : '').join(''))
                 .replace(/\n+/g, ' ')
                 .replace(/\s+/g, ' ')
                 .trim();
-                if (text) segments.push({ time: Math.max(0, startMs / 1000), text });
+            if (text) segments.push({ time: Math.max(0, startMs / 1000), text });
         });
         return segments.sort((a, b) => a.time - b.time);
     }
@@ -2435,14 +2490,14 @@
             const res = await fetch(url, { signal: controller.signal });
             if (!res.ok) return [];
             const data = await res.json();
-            const rawList = Array.isArray(data) ? data : (data.transcript || []);
+            const rawList = Array.isArray(data) ? data : (data.transcript || data.segments || []);
             return rawList
-            .map(item => ({
-                        time: Math.max(0, Number(item.time ?? item.start ?? 0)),
-                        text: decodeEntities(String(item.text || '')).replace(/\s+/g, ' ').trim()
-            }))
-            .filter(seg => Number.isFinite(seg.time) && seg.text.length > 0)
-            .sort((a, b) => a.time - b.time);
+                .map(item => ({
+                    time: Math.max(0, Number(item.time ?? item.start ?? item.offset ?? 0)),
+                    text: decodeEntities(String(item.text || item.line || '')).replace(/\s+/g, ' ').trim()
+                }))
+                .filter(seg => Number.isFinite(seg.time) && seg.text.length > 0)
+                .sort((a, b) => a.time - b.time);
         } catch (_) {
             return [];
         } finally {
@@ -2453,23 +2508,31 @@
         if (!videoId || !VIDEO_ID.test(videoId)) return [];
         const backendSegments = await fetchTranscriptFromBackend(videoId);
         if (backendSegments.length > 0) return backendSegments;
+
         const langs = ['th', 'en', 'ja', 'ko', ''];
         const transcriptEndpoints = [];
         for (const lang of langs) {
             const langParam = lang ? `&lang=${encodeURIComponent(lang)}` : '';
             const directJson3 = `https://www.youtube.com/api/timedtext?v=${encodeURIComponent(videoId)}&fmt=json3${langParam}`;
             const directXml = `https://www.youtube.com/api/timedtext?v=${encodeURIComponent(videoId)}${langParam}`;
+            const directVtt = `https://www.youtube.com/api/timedtext?v=${encodeURIComponent(videoId)}&fmt=vtt${langParam}`;
             transcriptEndpoints.push({ url: directJson3, fmt: 'json3' });
             transcriptEndpoints.push({ url: directXml, fmt: 'xml' });
+            transcriptEndpoints.push({ url: directVtt, fmt: 'vtt' });
             transcriptEndpoints.push({ url: `https://corsproxy.io/?${encodeURIComponent(directJson3)}`, fmt: 'json3' });
             transcriptEndpoints.push({ url: `https://corsproxy.io/?${encodeURIComponent(directXml)}`, fmt: 'xml' });
             transcriptEndpoints.push({ url: `https://api.allorigins.win/raw?url=${encodeURIComponent(directXml)}`, fmt: 'xml' });
+            transcriptEndpoints.push({ url: `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(directXml)}`, fmt: 'xml' });
         }
+
         for (const ep of transcriptEndpoints) {
             try {
                 const raw = await fetchTextWithTimeout(ep.url, 6500);
                 if (!raw || raw.length < 10) continue;
-                const segments = ep.fmt === 'json3' ? parseTimedTextJson3(raw) : parseTimedTextXml(raw);
+                let segments = [];
+                if (ep.fmt === 'json3') segments = parseTimedTextJson3(raw);
+                else if (ep.fmt === 'vtt') segments = parseVttOrSrt(raw);
+                else segments = parseTimedTextXml(raw);
                 if (segments.length > 0) return segments;
             } catch (_) {}
         }
@@ -2523,31 +2586,31 @@
         const videoId = remoteYouTubeVideoId || (APP.currentSong && APP.currentSong.id) || '';
         const sourceTitle = remoteYouTubeTitle || (APP.currentSong && APP.currentSong.title) || '';
         if (!videoId && !sourceTitle) {
-            setHostLyricsStatus('remote', 'ไม่พบข้อมูล YouTube Video ที่กำลังเล่นอยู่');
+            setHostLyricsStatus('remote', 'ไม่พบข้อมูล YouTube Video ที่กำลังเล่นอยู่บนทีวี');
             return;
         }
         if (videoId) {
-            setHostLyricsStatus('remote', `กำลังดึง Transcript จาก YouTube Video (${videoId})…`);
+            setHostLyricsStatus('remote', `กำลังดึงซับ/เนื้อเพลงจากคลิป YouTube บนทีวี (${videoId})…`);
             const segments = await fetchYouTubeTranscriptSegments(videoId);
             if (segments.length > 0) {
                 const lrcText = formatLrcFromSegments(segments);
                 const plainText = segments.map(s => s.text).join('\n');
                 const item = {
-                    name: sourceTitle || ('YouTube Transcript (' + videoId + ')'),
-                    artistName: 'YouTube Transcript',
+                    name: sourceTitle || ('YouTube Captions (' + videoId + ')'),
+                    artistName: 'YouTube Captions',
                     albumName: videoId,
                     syncedLyrics: lrcText,
                     plainLyrics: plainText,
-                    source: 'YouTube Transcript'
+                    source: 'YouTube Captions'
                 };
                 selectLyrics(item, 'remote');
-                toast('ดึง Transcript จาก YouTube สำเร็จ (' + segments.length + ' บรรทัด)');
+                toast('ดึงซับจากคลิป YouTube สำเร็จ (' + segments.length + ' บรรทัด)');
                 return;
             }
         }
         const cleaned = cleanYouTubeTitleForLyrics(sourceTitle) || sourceTitle.trim();
         if ($('remote-lyrics-query') && cleaned) $('remote-lyrics-query').value = cleaned;
-        toast('ไม่พบ Transcript ในคลิปนี้ กำลังค้นหาเนื้อเพลงแทน: ' + cleaned);
+        toast('ไม่พบซับในคลิปนี้ กำลังค้นหาเนื้อเพลงแทน: ' + cleaned);
         findLyricsForCurrentSong('remote', false, cleaned);
     }
     function fetchLyricsFromYouTubeVideo() {
@@ -2556,7 +2619,7 @@
             return;
         }
         pendingYouTubeLyricsFetch = true;
-        setHostLyricsStatus('remote', 'กำลังดึงข้อมูลและ Transcript จาก YouTube Video บนทีวี…');
+        setHostLyricsStatus('remote', 'กำลังขอข้อมูลคลิป YouTube ที่กำลังเล่นบนทีวี…');
         sendToHost({type:'REQUEST_YOUTUBE_VIDEO_INFO'});
         setTimeout(() => {
                 if (pendingYouTubeLyricsFetch) {
