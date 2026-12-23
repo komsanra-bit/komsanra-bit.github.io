@@ -283,18 +283,18 @@
             font-size: 20px;
         }
         .tv-qr-box {
-            margin-top: 4px;
-            padding: 8px;
+            margin-top: 6px;
+            padding: 16px;
             background: #ffffff;
-            border-radius: 12px;
+            border-radius: 18px;
             box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
             display: inline-flex;
             align-items: center;
             justify-content: center;
         }
         .tv-qr-box img {
-            width: clamp(92px, 14vh, 148px);
-            height: clamp(92px, 14vh, 148px);
+            width: clamp(184px, 28vh, 296px);
+            height: clamp(184px, 28vh, 296px);
             display: block;
             object-fit: contain;
         }
@@ -2112,7 +2112,7 @@
             if (typeof data.showOnTv === 'boolean') setTVLyricsVisibilityLocal(data.showOnTv);
         } else if (data.type === 'SET_TV_LYRICS_VISIBILITY') {
             setTVLyricsVisibilityLocal(Boolean(data.visible));
-            if (data.visible && data.item) applySharedLyrics(data.item);
+            if (APP.mode === 'host' && !tvLyricsVisible) renderTVLyricsOverlay('', '');
         } else if (data.type === 'SET_LYRICS_CONFIG') {
             if (data.offset !== undefined) applyLyricsOffsetLocal(data.offset);
             if (data.speed !== undefined) applyLyricsSpeedLocal(data.speed);
